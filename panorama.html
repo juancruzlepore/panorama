@@ -1,0 +1,257 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Panorama Tab Groups</title>
+    <style>
+      /* Basic reset */
+      * {
+        box-sizing: border-box;
+        user-select: none;
+      }
+      html,
+      body {
+        width: 100%;
+        height: 100%;
+        margin: 0;
+        padding: 0;
+        overflow: hidden;
+        background: #f5f5f5;
+        font-family: Arial, Helvetica, sans-serif;
+      }
+      /* Fullscreen mode styling */
+      html:fullscreen,
+      html:-webkit-full-screen,
+      html:-moz-full-screen {
+        background: #f5f5f5;
+      }
+      body:fullscreen,
+      body:-webkit-full-screen,
+      body:-moz-full-screen {
+        background: #f5f5f5;
+      }
+      /* Hide scrollbars in fullscreen */
+      :fullscreen ::-webkit-scrollbar,
+      :-webkit-full-screen ::-webkit-scrollbar,
+      :-moz-full-screen ::-webkit-scrollbar {
+        display: none;
+      }
+      /* Floating fullscreen toggle button */
+      #fullscreen-toggle {
+        position: fixed;
+        top: 20px;
+        right: 20px;
+        z-index: 1000;
+        padding: 8px 12px;
+        background: rgba(0, 0, 0, 0.7);
+        color: white;
+        border: none;
+        border-radius: 6px;
+        cursor: pointer;
+        font-size: 14px;
+        backdrop-filter: blur(10px);
+        transition: all 0.3s ease;
+      }
+      #fullscreen-toggle:hover {
+        background: rgba(0, 0, 0, 0.9);
+        transform: scale(1.05);
+      }
+      /* Hide the button when not in focus */
+      #fullscreen-toggle.hidden {
+        opacity: 0.3;
+      }
+      /* Container for all groups */
+      #workspace {
+        position: relative;
+        width: 100%;
+        height: 100%;
+        overflow: hidden;
+      }
+      /* Group card */
+      .group {
+        position: absolute;
+        min-width: 200px;
+        min-height: 100px;
+        background: white;
+        border: 1px solid #ccc;
+        border-radius: 6px;
+        box-shadow: 0 2px 4px rgba(0, 0, 0, 0.1);
+        overflow: hidden;
+        resize: both;
+        opacity: 1 !important;
+      }
+      .group .resize-handle {
+        display: none;
+      }
+      .group.collapsed {
+        opacity: 1;
+      }
+      .group.active {
+        border: 2px solid #1976d2;
+        box-shadow: 0 4px 8px rgba(25, 118, 210, 0.3);
+      }
+      .group.inactive {
+        opacity: 0.7;
+      }
+      .group-header {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        padding: 4px 8px;
+        cursor: grab;
+        /* Background color will be set dynamically via JavaScript */
+      }
+      .group-title {
+        flex: 1;
+        font-weight: bold;
+        font-size: 14px;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+      }
+      .group-header input {
+        flex: 1;
+        font-size: 14px;
+        border: none;
+        background: transparent;
+        outline: none;
+      }
+      .group-actions button {
+        border: none;
+        background: transparent;
+        cursor: pointer;
+        padding: 2px;
+        margin-left: 4px;
+        color: #666;
+      }
+      .group-actions button:hover {
+        color: #000;
+      }
+      .color-picker {
+        width: 20px;
+        height: 20px;
+        border: none;
+        border-radius: 3px;
+        cursor: pointer;
+        margin-left: 4px;
+        padding: 0;
+        background: transparent;
+      }
+      .color-picker::-webkit-color-swatch-wrapper {
+        padding: 0;
+      }
+      .color-picker::-webkit-color-swatch {
+        border: 1px solid #ccc;
+        border-radius: 3px;
+      }
+      .tabs {
+        padding: 4px;
+        display: grid;
+        gap: 4px;
+        height: calc(100% - 40px); /* Account for header height */
+        overflow: hidden;
+        justify-content: start;
+        align-content: start;
+      }
+      .tab {
+        background: #e0e0e0;
+        border-radius: 4px;
+        padding: 4px;
+        font-size: 12px;
+        display: flex;
+        flex-direction: column;
+        cursor: grab;
+        box-sizing: border-box;
+        position: relative;
+        /* Fixed 3:2 aspect ratio will be set via JavaScript */
+        aspect-ratio: 3 / 2;
+      }
+      .tab.hidden {
+        background: #f5f5f5;
+        opacity: 0.6;
+        border: 1px dashed #ccc;
+      }
+      .tab.hidden .thumbnail {
+        background: #e8e8e8 !important;
+      }
+      .tab .thumbnail {
+        width: 100%;
+        flex: 1;
+        background: #f0f0f0;
+        border-radius: 2px;
+        margin-bottom: 4px;
+        background-size: cover;
+        background-position: center;
+        background-repeat: no-repeat;
+        position: relative;
+        overflow: hidden;
+        min-height: 50px;
+      }
+      .tab .thumbnail.loading {
+        background: linear-gradient(90deg, #f0f0f0 25%, #e0e0e0 50%, #f0f0f0 75%);
+        background-size: 200% 100%;
+        animation: loading 1.5s infinite;
+      }
+      @keyframes loading {
+        0% { background-position: 200% 0; }
+        100% { background-position: -200% 0; }
+      }
+      .tab .tab-info {
+        display: flex;
+        align-items: center;
+        gap: 4px;
+        min-height: 20px;
+        flex-shrink: 0;
+      }
+      .tab .favicon {
+        width: 16px;
+        height: 16px;
+        background-size: contain;
+        background-position: center;
+        flex-shrink: 0;
+      }
+      .tab .title {
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+        flex: 1;
+        font-size: 11px;
+      }
+      /* Time overlay for Q key functionality */
+      .time-overlay {
+        position: absolute;
+        top: 0;
+        left: 0;
+        right: 0;
+        bottom: 0;
+        background: rgba(0, 0, 0, 0.8);
+        color: white;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        font-size: 14px;
+        font-weight: bold;
+        border-radius: 4px;
+        z-index: 1000;
+        opacity: 0;
+        transition: opacity 0.2s ease;
+        pointer-events: none;
+      }
+      .time-overlay.visible {
+        opacity: 1;
+      }
+    </style>
+  </head>
+  <body>
+    <button id="fullscreen-toggle" title="Toggle Fullscreen (F11)">⛶</button>
+    <div id="workspace"></div>
+    <script src="utils.js"></script>
+    <script src="storage.js"></script>
+    <script src="tabGroupStorage.js"></script>
+    <script src="thumbnails.js"></script>
+    <script src="tab-layout.js"></script>
+    <script src="groups.js"></script>
+    <script src="panorama.js"></script>
+  </body>
+</html>

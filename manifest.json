@@ -1,0 +1,47 @@
+{
+  "name": "Panorama Tab Groups for Chrome",
+  "description": "Visually group related tabs and switch between groups, inspired by Firefox Panorama.",
+  "version": "1.0.1",
+  "manifest_version": 3,
+
+  "icons": {
+    "16": "icons/icon16.png",
+    "32": "icons/icon32.png",
+    "48": "icons/icon48.png",
+    "128": "icons/icon128.png"
+  },
+
+  "action": {
+    "default_title": "Open Panorama"
+  },
+
+  "background": {
+    "service_worker": "background.js",
+    "type": "module"
+  },
+
+  "permissions": ["tabs", "tabGroups", "storage"],
+  "host_permissions": ["<all_urls>"],
+
+  "commands": {
+    "open_panorama": {
+      "suggested_key": { "default": "Ctrl+Shift+F" },
+      "description": "Open Panorama view"
+    },
+    "switch_next_group": {
+      "suggested_key": { "default": "Alt+W" },
+      "description": "Switch to next tab group"
+    },
+    "switch_prev_group": {
+      "suggested_key": { "default": "Alt+Shift+W" },
+      "description": "Switch to previous tab group"
+    }
+  },
+
+  "web_accessible_resources": [
+    {
+      "resources": ["panorama.html", "panorama.js"],
+      "matches": ["<all_urls>"]
+    }
+  ]
+}

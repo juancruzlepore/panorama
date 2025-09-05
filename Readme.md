@@ -1,0 +1,2 @@
+This Extension for Chrome should behave like the original Panorama extension in Firefox.
+When pressing a shortcut or clicking on the extension it should open a new window (ideally an overlay over the current screen) showing rectangle-shaped groups, with the tabs in each group. Each tab is a thumbnail of it's content. Groups can be dragged around and resized. Tabs can be dragged and dropped between groups.# panorama
