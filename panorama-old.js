@@ -275,7 +275,7 @@ function createGroupElement(group, x, y, width, height, color) {
         '#ffeb3b': 'yellow',
         '#e91e63': 'pink'
       };
-      const chromeColor = chromeColors[newColor] || 'blue';
+      const chromeColor = chromeColors[newColor] || 'grey';
       await chrome.tabGroups.update(group.id, { color: chromeColor });
     }
   });
@@ -653,6 +653,6 @@ async function createNewGroup() {
   };
   
   // Create and add the group element directly
-  const groupEl = createGroupElement(tempGroup, offsetX, offsetY, 250, 150, '#b3d9ff');
+  const groupEl = createGroupElement(tempGroup, offsetX, offsetY, 250, 150, generateRandomDarkPastelColor());
   workspace.appendChild(groupEl);
 }

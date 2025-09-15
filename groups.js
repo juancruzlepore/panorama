@@ -120,7 +120,7 @@ function createGroupElement(group, x, y, width, height, color) {
         '#ffeb3b': 'yellow',
         '#e91e63': 'pink'
       };
-      const chromeColor = chromeColors[newColor] || 'blue';
+      const chromeColor = chromeColors[newColor] || 'grey';
       await storage.updateGroup(group.id, { color: chromeColor });
     }
   });
@@ -237,10 +237,8 @@ function createGroupElement(group, x, y, width, height, color) {
     tabEl.appendChild(timeOverlay);
     
     // Load thumbnail lazily (on hover) to prevent aggressive tab switching
-    // Skip thumbnail loading for hidden tabs
-    if (!tab.hidden) {
-      loadTabThumbnail(tab.id, thumbnail, false);
-    }
+    // Load thumbnails for all tabs (including hidden ones) since they're stored persistently
+    loadTabThumbnail(tab.id, thumbnail, false);
     
     // Track drag state for this tab
     let tabWasDragged = false;

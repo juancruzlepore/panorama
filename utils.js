@@ -141,3 +141,89 @@ async function removeTabActivityData(tabId) {
     await saveTabActivityData();
   }
 }
+
+/**
+ * Generates a random dark pastel color in hex format
+ * @returns {string} A hex color string (e.g., '#4a5d6b')
+ */
+function generateRandomDarkPastelColor() {
+  // Define HSL ranges for dark pastel colors
+  // Hue: 0-360 (full spectrum)
+  // Saturation: 30-60% (moderate saturation for pastel effect)
+  // Lightness: 25-45% (dark range)
+  
+  const hue = Math.floor(Math.random() * 360);
+  const saturation = Math.floor(Math.random() * 30) + 30; // 30-60%
+  const lightness = Math.floor(Math.random() * 20) + 25;  // 25-45%
+  
+  return hslToHex(hue, saturation, lightness);
+}
+
+/**
+ * Converts HSL color values to hex format
+ * @param {number} h - Hue (0-360)
+ * @param {number} s - Saturation (0-100)
+ * @param {number} l - Lightness (0-100)
+ * @returns {string} Hex color string
+ */
+function hslToHex(h, s, l) {
+  s /= 100;
+  l /= 100;
+  
+  const c = (1 - Math.abs(2 * l - 1)) * s;
+  const x = c * (1 - Math.abs((h / 60) % 2 - 1));
+  const m = l - c / 2;
+  
+  let r = 0, g = 0, b = 0;
+  
+  if (0 <= h && h < 60) {
+    r = c; g = x; b = 0;
+  } else if (60 <= h && h < 120) {
+    r = x; g = c; b = 0;
+  } else if (120 <= h && h < 180) {
+    r = 0; g = c; b = x;
+  } else if (180 <= h && h < 240) {
+    r = 0; g = x; b = c;
+  } else if (240 <= h && h < 300) {
+    r = x; g = 0; b = c;
+  } else if (300 <= h && h < 360) {
+    r = c; g = 0; b = x;
+  }
+  
+  r = Math.round((r + m) * 255);
+  g = Math.round((g + m) * 255);
+  b = Math.round((b + m) * 255);
+  
+  return `#${r.toString(16).padStart(2, '0')}${g.toString(16).padStart(2, '0')}${b.toString(16).padStart(2, '0')}`;
+}
+
+/**
+ * Calculates the Euclidean distance between two hex colors in RGB space
+ * @param {string} color1 - First hex color
+ * @param {string} color2 - Second hex color
+ * @returns {number} Distance value
+ */
+function getColorDistance(color1, color2) {
+  const rgb1 = hexToRgb(color1);
+  const rgb2 = hexToRgb(color2);
+  
+  const rDiff = rgb1.r - rgb2.r;
+  const gDiff = rgb1.g - rgb2.g;
+  const bDiff = rgb1.b - rgb2.b;
+  
+  return Math.sqrt(rDiff * rDiff + gDiff * gDiff + bDiff * bDiff);
+}
+
+/**
+ * Converts a hex color to RGB object
+ * @param {string} hex - Hex color string
+ * @returns {Object} RGB object with r, g, b properties
+ */
+function hexToRgb(hex) {
+  const num = parseInt(hex.slice(1), 16);
+  return {
+    r: (num >> 16) & 255,
+    g: (num >> 8) & 255,
+    b: num & 255
+  };
+}

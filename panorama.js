@@ -49,11 +49,10 @@ workspace.addEventListener('drop', async (ev) => {
     
     if (storage instanceof LocalTabGroupStorage) {
       // Local storage: Move tab to a new panorama group
-      groupId = await storage.moveTabToNewGroup(tabId, 'New Group', 'blue');
+      groupId = await storage.moveTabToNewGroup(tabId, 'New Group', generateRandomDarkPastelColor());
     } else {
       // Chrome storage: Create a new Chrome group
-      groupId = await chrome.tabs.group({ tabIds: tabId });
-      await chrome.tabGroups.update(groupId, { title: 'New Group' });
+      groupId = await storage.createGroup([tabId], 'New Group');
     }
 
     // Store the position where the tab was dropped
@@ -62,7 +61,7 @@ workspace.addEventListener('drop', async (ev) => {
       y: dropY - 75,
       width: 250, 
       height: 150,
-      color: '#b3d9ff'
+      color: generateRandomDarkPastelColor()
     });
   } catch (error) {
     console.warn('Tab grouping operation failed:', error);

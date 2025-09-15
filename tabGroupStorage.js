@@ -135,7 +135,36 @@ class ChromeTabGroupStorage extends TabGroupStorage {
     const groupId = await chrome.tabs.group({ tabIds });
     const updates = {};
     if (title) updates.title = title;
-    if (color) updates.color = color;
+    if (color) {
+      updates.color = color;
+    } else {
+      // Generate random dark pastel color and map to closest Chrome color
+      const randomHexColor = generateRandomDarkPastelColor();
+      const chromeColors = {
+        '#1976d2': 'blue',
+        '#f44336': 'red', 
+        '#4caf50': 'green',
+        '#ff9800': 'orange',
+        '#9c27b0': 'purple',
+        '#607d8b': 'grey',
+        '#ffeb3b': 'yellow',
+        '#e91e63': 'pink'
+      };
+      
+      // Find the closest Chrome color based on hue similarity
+      let closestColor = 'grey';
+      let minDistance = Infinity;
+      
+      for (const [hex, chromeName] of Object.entries(chromeColors)) {
+        const distance = getColorDistance(randomHexColor, hex);
+        if (distance < minDistance) {
+          minDistance = distance;
+          closestColor = chromeName;
+        }
+      }
+      
+      updates.color = closestColor;
+    }
     if (Object.keys(updates).length > 0) {
       await chrome.tabGroups.update(groupId, updates);
     }
@@ -334,7 +363,7 @@ class LocalTabGroupStorage extends TabGroupStorage {
         id: groupId,
         title: groupInfo.title || `Group ${groupId}`,
         collapsed: groupInfo.collapsed || false,
-        color: groupInfo.color || 'blue',
+        color: groupInfo.color || generateRandomDarkPastelColor(),
         tabs,
         isActive
       });
@@ -346,7 +375,7 @@ class LocalTabGroupStorage extends TabGroupStorage {
       const initialGroup = {
         title: 'Main Group',
         collapsed: false,
-        color: 'blue',
+        color: generateRandomDarkPastelColor(),
         tabIds: filteredVisibleTabs.map(t => t.id)
       };
       
@@ -369,10 +398,13 @@ class LocalTabGroupStorage extends TabGroupStorage {
   async createGroup(tabIds, title, color) {
     const groups = await this._loadGroups();
     const groupId = `group_${Date.now()}`;
+    const finalColor = color || generateRandomDarkPastelColor();
+    
+    console.log('LocalTabGroupStorage.createGroup - Generated color:', finalColor);
     
     groups[groupId] = {
       title: title || `New Group`,
-      color: color || 'blue',
+      color: finalColor,
       collapsed: false,
       tabIds: [...tabIds]
     };
@@ -442,7 +474,7 @@ class LocalTabGroupStorage extends TabGroupStorage {
       // Create group if it doesn't exist
       groups[groupId] = {
         title: `Group ${groupId}`,
-        color: 'blue',
+        color: generateRandomDarkPastelColor(),
         collapsed: false,
         tabIds: []
       };
@@ -581,7 +613,7 @@ class LocalTabGroupStorage extends TabGroupStorage {
   }
 
   // Move a tab to a new group (removes it from current group first)
-  async moveTabToNewGroup(tabId, newGroupTitle = 'New Group', newGroupColor = 'blue') {
+  async moveTabToNewGroup(tabId, newGroupTitle = 'New Group', newGroupColor = generateRandomDarkPastelColor()) {
     const groups = await this._loadGroups();
     
     // Try to get tab info from visible tabs first
@@ -656,6 +688,7 @@ function getTabGroupStorage() {
     // Default to local storage for focused tab management
     storageInstance = new LocalTabGroupStorage();
   }
+  console.log('getTabGroupStorage - Using:', storageInstance.constructor.name);
   return storageInstance;
 }
 

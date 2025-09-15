@@ -10,6 +10,51 @@
 // Tab activity tracking utilities (inline to avoid import issues in service worker)
 let tabActivityTimes = {};
 
+// Color generation utilities (inline to avoid import issues in service worker)
+function generateRandomDarkPastelColor() {
+  // Define HSL ranges for dark pastel colors
+  // Hue: 0-360 (full spectrum)
+  // Saturation: 30-60% (moderate saturation for pastel effect)
+  // Lightness: 25-45% (dark range)
+  
+  const hue = Math.floor(Math.random() * 360);
+  const saturation = Math.floor(Math.random() * 30) + 30; // 30-60%
+  const lightness = Math.floor(Math.random() * 20) + 25;  // 25-45%
+  
+  return hslToHex(hue, saturation, lightness);
+}
+
+function hslToHex(h, s, l) {
+  s /= 100;
+  l /= 100;
+  
+  const c = (1 - Math.abs(2 * l - 1)) * s;
+  const x = c * (1 - Math.abs((h / 60) % 2 - 1));
+  const m = l - c / 2;
+  
+  let r = 0, g = 0, b = 0;
+  
+  if (0 <= h && h < 60) {
+    r = c; g = x; b = 0;
+  } else if (60 <= h && h < 120) {
+    r = x; g = c; b = 0;
+  } else if (120 <= h && h < 180) {
+    r = 0; g = c; b = x;
+  } else if (180 <= h && h < 240) {
+    r = 0; g = x; b = c;
+  } else if (240 <= h && h < 300) {
+    r = x; g = 0; b = c;
+  } else if (300 <= h && h < 360) {
+    r = c; g = 0; b = x;
+  }
+  
+  r = Math.round((r + m) * 255);
+  g = Math.round((g + m) * 255);
+  b = Math.round((b + m) * 255);
+  
+  return `#${r.toString(16).padStart(2, '0')}${g.toString(16).padStart(2, '0')}${b.toString(16).padStart(2, '0')}`;
+}
+
 async function loadTabActivityData() {
   try {
     const result = await chrome.storage.local.get('tabActivityTimes');
@@ -130,12 +175,15 @@ chrome.commands.onCommand.addListener((command) => {
 // When the active tab changes, record its group as the current
 // group for that window.  This keeps the index in sync when the
 // user clicks a tab outside of the panorama view or uses built-in UI.
-// Also track tab activity time.
+// Also track tab activity time and capture thumbnail.
 chrome.tabs.onActivated.addListener(async ({ tabId, windowId }) => {
   const tab = await chrome.tabs.get(tabId);
   
   // Update tab activity tracking
   await updateTabActiveTime(tabId);
+  
+  // Capture thumbnail for the newly active tab (opportunistically)
+  await captureActiveTabThumbnail(tabId, windowId);
   
   if (tab.groupId && tab.groupId !== chrome.tabGroups.TAB_GROUP_ID_NONE) {
     const groups = await getGroups(windowId);
@@ -213,7 +261,7 @@ chrome.tabs.onCreated.addListener(async (tab) => {
       const initialGroup = {
         title: 'Main Group',
         collapsed: false,
-        color: 'blue',
+        color: generateRandomDarkPastelColor(),
         tabIds: [tab.id]
       };
       await chrome.storage.local.set({ 
@@ -226,10 +274,73 @@ chrome.tabs.onCreated.addListener(async (tab) => {
   }
 });
 
-// Clean up tab activity data when tabs are removed
+// Clean up tab activity data and thumbnails when tabs are removed
 chrome.tabs.onRemoved.addListener(async (tabId) => {
   await removeTabActivityData(tabId);
+  // Clean up stored thumbnail
+  await removeStoredThumbnail(tabId);
 });
+
+// Capture thumbnail when a tab finishes loading (and if it's active)
+chrome.tabs.onUpdated.addListener(async (tabId, changeInfo, tab) => {
+  if (changeInfo.status === 'complete' && tab.active) {
+    await captureActiveTabThumbnail(tabId, tab.windowId);
+  }
+});
+
+/**
+ * Opportunistically captures thumbnails for active tabs
+ * @param {number} tabId - The tab ID
+ * @param {number} windowId - The window ID
+ */
+async function captureActiveTabThumbnail(tabId, windowId) {
+  try {
+    const tab = await chrome.tabs.get(tabId);
+    if (tab && tab.active && tab.status === 'complete') {
+      const dataUrl = await chrome.tabs.captureVisibleTab(windowId, { 
+        format: 'jpeg', 
+        quality: 30
+      });
+      
+      if (dataUrl) {
+        // Store persistently
+        await storeThumbnailPersistently(tabId, dataUrl);
+      }
+    }
+  } catch (error) {
+    console.warn('Failed to capture active tab thumbnail:', error);
+  }
+}
+
+/**
+ * Stores a thumbnail persistently in Chrome storage
+ * @param {number} tabId - The tab ID
+ * @param {string} dataUrl - The thumbnail data URL
+ */
+async function storeThumbnailPersistently(tabId, dataUrl) {
+  try {
+    await chrome.storage.local.set({
+      [`thumbnail_${tabId}`]: {
+        data: dataUrl,
+        timestamp: Date.now()
+      }
+    });
+  } catch (error) {
+    console.warn('Failed to store thumbnail for tab', tabId, error);
+  }
+}
+
+/**
+ * Removes stored thumbnail for a tab
+ * @param {number} tabId - The tab ID
+ */
+async function removeStoredThumbnail(tabId) {
+  try {
+    await chrome.storage.local.remove([`thumbnail_${tabId}`]);
+  } catch (error) {
+    console.warn('Failed to remove stored thumbnail for tab', tabId, error);
+  }
+}
 
 // Initialize tab activity data on startup
 (async function initializeTabTracking() {

@@ -50,6 +50,15 @@ async function loadTabThumbnail(tabId, thumbnailEl, immediate = false) {
     }
   }
   
+  // Check for stored thumbnail first
+  const storedThumbnail = await getStoredThumbnail(tabId);
+  if (storedThumbnail) {
+    thumbnailCache.set(tabId, storedThumbnail);
+    thumbnailEl.style.backgroundImage = `url(${storedThumbnail})`;
+    thumbnailEl.classList.remove('loading');
+    return;
+  }
+  
   if (immediate) {
     // Add to queue for immediate processing
     thumbnailCaptureQueue.push({ tabId, thumbnailEl });
@@ -131,8 +140,11 @@ async function captureTabThumbnail(tabId, thumbnailEl) {
       });
       
       if (dataUrl) {
-        // Cache the thumbnail
+        // Cache the thumbnail in memory
         thumbnailCache.set(tabId, dataUrl);
+        
+        // Store persistently
+        await storeThumbnailPersistently(tabId, dataUrl);
         
         thumbnailEl.style.backgroundImage = `url(${dataUrl})`;
         thumbnailEl.classList.remove('loading');
@@ -140,39 +152,23 @@ async function captureTabThumbnail(tabId, thumbnailEl) {
       }
     }
     
-    // If tab is not active or capture failed, fall back to favicon
-    throw new Error('Tab not active - using favicon fallback');
+    // If tab is not active, check for stored thumbnail first
+    const storedThumbnail = await getStoredThumbnail(tabId);
+    if (storedThumbnail) {
+      thumbnailCache.set(tabId, storedThumbnail);
+      thumbnailEl.style.backgroundImage = `url(${storedThumbnail})`;
+      thumbnailEl.classList.remove('loading');
+      return;
+    }
+    
+    // If no stored thumbnail and tab is not active, fall back to favicon
+    throw new Error('Tab not active and no stored thumbnail - using favicon fallback');
     
   } catch (error) {
     console.warn('Using favicon fallback for tab', tabId, error.message);
     
     // Fall back to favicon or generic placeholder
-    try {
-      const tab = await chrome.tabs.get(tabId);
-      if (tab && tab.favIconUrl) {
-        thumbnailEl.style.backgroundImage = `url(${tab.favIconUrl})`;
-        thumbnailEl.style.backgroundSize = '32px 32px';
-        thumbnailEl.style.backgroundRepeat = 'no-repeat';
-        thumbnailEl.style.backgroundPosition = 'center';
-        thumbnailEl.style.backgroundColor = '#f8f9fa';
-        
-        // Cache the favicon fallback
-        thumbnailCache.set(tabId, tab.favIconUrl);
-      } else {
-        // Ultimate fallback - show domain initial or generic icon
-        thumbnailEl.style.backgroundImage = 'none';
-        thumbnailEl.style.backgroundColor = '#e9ecef';
-        thumbnailEl.innerHTML = '<div style="display:flex;align-items:center;justify-content:center;height:100%;color:#6c757d;font-size:24px;">📄</div>';
-      }
-    } catch (fallbackError) {
-      console.warn('Failed to load favicon fallback for tab', tabId, fallbackError);
-      // Final fallback
-      thumbnailEl.style.backgroundImage = 'none';
-      thumbnailEl.style.backgroundColor = '#e9ecef';
-      thumbnailEl.innerHTML = '<div style="display:flex;align-items:center;justify-content:center;height:100%;color:#6c757d;font-size:24px;">❌</div>';
-    }
-    
-    thumbnailEl.classList.remove('loading');
+    await loadFaviconFallback(tabId, thumbnailEl);
   }
 }
 
@@ -184,11 +180,12 @@ function clearThumbnailCache() {
 }
 
 /**
- * Removes a specific tab from the cache
+ * Removes a specific tab from the cache and persistent storage
  * @param {number} tabId - The tab ID to remove from cache
  */
-function removeThumbnailFromCache(tabId) {
+async function removeThumbnailFromCache(tabId) {
   thumbnailCache.delete(tabId);
+  await removeStoredThumbnail(tabId);
 }
 
 /**
@@ -197,4 +194,86 @@ function removeThumbnailFromCache(tabId) {
  */
 function setThumbnailsEnabled(enabled) {
   thumbnailsEnabled = enabled;
+}
+
+/**
+ * Stores a thumbnail persistently in Chrome storage
+ * @param {number} tabId - The tab ID
+ * @param {string} dataUrl - The thumbnail data URL
+ */
+async function storeThumbnailPersistently(tabId, dataUrl) {
+  try {
+    await chrome.storage.local.set({
+      [`thumbnail_${tabId}`]: {
+        data: dataUrl,
+        timestamp: Date.now()
+      }
+    });
+  } catch (error) {
+    console.warn('Failed to store thumbnail for tab', tabId, error);
+  }
+}
+
+/**
+ * Retrieves a stored thumbnail from Chrome storage
+ * @param {number} tabId - The tab ID
+ * @returns {Promise<string|null>} The thumbnail data URL or null
+ */
+async function getStoredThumbnail(tabId) {
+  try {
+    const result = await chrome.storage.local.get([`thumbnail_${tabId}`]);
+    const thumbnailData = result[`thumbnail_${tabId}`];
+    
+    if (thumbnailData) {
+      // Check if thumbnail is not too old (7 days)
+      const age = Date.now() - thumbnailData.timestamp;
+      const maxAge = 7 * 24 * 60 * 60 * 1000; // 7 days in milliseconds
+      
+      if (age < maxAge) {
+        return thumbnailData.data;
+      } else {
+        // Remove expired thumbnail
+        await chrome.storage.local.remove([`thumbnail_${tabId}`]);
+      }
+    }
+  } catch (error) {
+    console.warn('Failed to retrieve stored thumbnail for tab', tabId, error);
+  }
+  return null;
+}
+
+/**
+ * Removes stored thumbnail for a tab
+ * @param {number} tabId - The tab ID
+ */
+async function removeStoredThumbnail(tabId) {
+  try {
+    await chrome.storage.local.remove([`thumbnail_${tabId}`]);
+  } catch (error) {
+    console.warn('Failed to remove stored thumbnail for tab', tabId, error);
+  }
+}
+
+/**
+ * Opportunistically captures thumbnails for active tabs
+ * This should be called from background script when tabs become active
+ */
+async function captureActiveTabThumbnail() {
+  try {
+    const [activeTab] = await chrome.tabs.query({ active: true, currentWindow: true });
+    if (activeTab && activeTab.status === 'complete') {
+      const dataUrl = await chrome.tabs.captureVisibleTab(activeTab.windowId, { 
+        format: 'jpeg', 
+        quality: 30
+      });
+      
+      if (dataUrl) {
+        // Store in both memory cache and persistent storage
+        thumbnailCache.set(activeTab.id, dataUrl);
+        await storeThumbnailPersistently(activeTab.id, dataUrl);
+      }
+    }
+  } catch (error) {
+    console.warn('Failed to capture active tab thumbnail:', error);
+  }
 }
